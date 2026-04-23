@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+:root {
+  --blue: #0000ff;
+  --blue-faint: rgba(0, 0, 255, 0.06);
+  --blue-border: rgba(0, 0, 255, 0.12);
+  --blue-mid: rgba(0, 0, 255, 0.45);
+}
+
+@layer base {
+  html, body {
+    background: #ffffff;
+    color: #0000ff;
+  }
+
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    /* disambiguation globally — makes 0/O/l/1/I distinct */
+    font-feature-settings: 'liga' 1, 'calt' 1, 'ss02' 1;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Circular digits (ss05) + tabular spacing for all prices and counts */
+.num {
+  font-feature-settings: 'liga' 1, 'calt' 1, 'ss02' 1, 'ss05' 1, 'tnum' 1;
+}
+
+::-webkit-scrollbar { width: 3px; }
+::-webkit-scrollbar-track { background: #fff; }
+::-webkit-scrollbar-thumb { background: rgba(0,0,255,0.2); border-radius: 2px; }
