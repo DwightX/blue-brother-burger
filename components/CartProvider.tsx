@@ -6,6 +6,7 @@ import type { Addon } from "@/lib/supabase";
 export interface CartItem {
   id: string;          // menuItemId:addonIds — unique per item+config combo
   menuItemId: string;
+  itemName: string;
   quantity: number;
   addons: Addon[];
   unitPrice: number;   // base item price in cents
@@ -18,7 +19,7 @@ function cartKey(menuItemId: string, addons: Addon[]): string {
 
 interface CartContextType {
   items: CartItem[];
-  addItem: (menuItemId: string, addons: Addon[], quantity: number, unitPrice: number) => void;
+  addItem: (menuItemId: string, itemName: string, addons: Addon[], quantity: number, unitPrice: number) => void;
   updateQuantity: (id: string, quantity: number) => void;
   removeItem: (id: string) => void;
   isOpen: boolean;
@@ -35,7 +36,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
 
-  function addItem(menuItemId: string, addons: Addon[], quantity: number, unitPrice: number) {
+  function addItem(menuItemId: string, itemName: string, addons: Addon[], quantity: number, unitPrice: number) {
     const key = cartKey(menuItemId, addons);
     setItems(prev => {
       const existing = prev.find(i => i.id === key);
@@ -44,7 +45,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           i.id === key ? { ...i, quantity: Math.min(4, i.quantity + quantity) } : i
         );
       }
-      return [...prev, { id: key, menuItemId, quantity: Math.min(4, quantity), addons, unitPrice }];
+      return [...prev, { id: key, menuItemId, itemName, quantity: Math.min(4, quantity), addons, unitPrice }];
     });
     setIsOpen(true);
   }

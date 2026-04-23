@@ -68,7 +68,7 @@ export default function CartDrawer() {
                 <div key={item.id} className={i > 0 ? "pt-6 border-t border-[rgba(0,0,255,0.06)]" : ""}>
                   <div className="flex items-start justify-between mb-1">
                     <div className="flex-1 min-w-0">
-                      <span className="text-[#0000ff] text-sm">The Blue Brother</span>
+                      <span className="text-[#0000ff] text-sm">{item.itemName}</span>
                       {item.addons.length > 0 && (
                         <p className="text-[#0000ff] opacity-50 text-xs mt-0.5">
                           + {item.addons.map(a => a.name).join(", ")}

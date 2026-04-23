@@ -49,7 +49,7 @@ export default function BurgerDrop({ initial, addons, isFirst = true }: Props) {
 
   function handleAdd() {
     if (soldOut || !item) return;
-    addItem(item.id, selectedAddons, quantity, itemPrice);
+    addItem(item.id, item.name, selectedAddons, quantity, itemPrice);
     setQuantity(1);
     setSelected([]);
   }
