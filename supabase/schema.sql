@@ -27,14 +27,19 @@ create policy "public read menu_items" on menu_items for select using (true);
 
 -- ── Add-ons ──────────────────────────────────────────────────────────────────
 create table if not exists addons (
-  id           uuid    primary key default uuid_generate_v4(),
-  name         text    not null,
-  price        integer not null default 0,   -- cents
-  is_available boolean not null default true,
-  created_at   timestamptz default now()
+  id             uuid    primary key default uuid_generate_v4(),
+  menu_item_id   uuid    not null references menu_items(id) on delete cascade,
+  name           text    not null,
+  price          integer not null default 0,   -- cents
+  is_available   boolean not null default true,
+  created_at     timestamptz default now()
 );
 
-insert into addons (name, price) values ('Avocado', 300);
+create index if not exists addons_menu_item_id_idx on addons(menu_item_id);
+
+-- Seed the default avocado addon linked to the first menu item
+insert into addons (menu_item_id, name, price)
+select id, 'Avocado', 300 from menu_items limit 1;
 
 alter table addons enable row level security;
 create policy "public read addons" on addons for select using (true);

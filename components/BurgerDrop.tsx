@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus, X } from "lucide-react";
 import Image from "next/image";
 import { supabase, type MenuItem, type Addon } from "@/lib/supabase";
 import { useCart } from "./CartProvider";
@@ -9,9 +9,10 @@ import { useCart } from "./CartProvider";
 interface Props {
   initial: MenuItem | null;
   addons: Addon[];
+  isFirst?: boolean;
 }
 
-export default function BurgerDrop({ initial, addons }: Props) {
+export default function BurgerDrop({ initial, addons, isFirst = true }: Props) {
   const [item, setItem]               = useState<MenuItem | null>(initial);
   const [quantity, setQuantity]       = useState(1);
   const [selectedAddons, setSelected] = useState<Addon[]>([]);
@@ -23,19 +24,20 @@ export default function BurgerDrop({ initial, addons }: Props) {
   }, [initial?.price]);
 
   useEffect(() => {
-    if (!initial) return;
+    if (!initial?.id) return;
     const channel = supabase
-      .channel("menu-items-realtime")
+      .channel(`menu-item-${initial.id}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "menu_items" },
         (payload) => {
           const updated = payload.new as MenuItem;
+          if (updated.id !== initial.id) return;
           setItem(updated);
           setItemPrice(updated.price);
         }
       )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [initial]);
+  }, [initial?.id]);
 
   function toggleAddon(addon: Addon) {
     setSelected(prev =>
@@ -46,47 +48,52 @@ export default function BurgerDrop({ initial, addons }: Props) {
   }
 
   function handleAdd() {
-    if (soldOut) return;
-    addItem(selectedAddons, quantity, itemPrice);
+    if (soldOut || !item) return;
+    addItem(item.id, selectedAddons, quantity, itemPrice);
     setQuantity(1);
     setSelected([]);
   }
 
   const soldOut  = !item || !item.is_available || item.inventory_count <= 0;
   const lowStock = item && item.inventory_count > 0 && item.inventory_count <= 10;
+  const imageSrc = item?.image_url || "/burger.png";
 
   return (
-    <section id="menu" className="pt-32 pb-24 px-8 max-w-2xl mx-auto">
+    <section
+      id={isFirst ? "menu" : undefined}
+      className="pb-12 min-w-0 flex flex-col"
+    >
 
-      <div className="mb-12">
-        <h1 className="text-[#0000ff] text-1xl font-extrabold">The Blue Brother Chorizo Burger.</h1>
+      <div className="mb-6">
+        <h1 className="text-[#0000ff] text-1xl font-extrabold">{item?.name ?? "The Blue Brother"}.</h1>
       </div>
 
-      <div className="w-full aspect-[4/3] border border-[rgba(0,0,255,0.1)] mb-10 relative overflow-hidden">
+      <div className="w-full aspect-[4/3] border border-[rgba(0,0,255,0.1)] mb-6 relative overflow-hidden">
         <Image
-          src="/burger.png"
-          alt="The Blue Brother Chorizo Burger"
+          src={imageSrc}
+          alt={item?.name ?? "Menu item"}
           fill
           className="object-cover"
-          priority
+          priority={isFirst}
         />
         {soldOut && (
           <div className="absolute inset-0 flex items-center justify-center bg-white/80">
-            <span className="text-[#0000ff] text-xs tracking-widest uppercase border border-[#0000ff] px-4 py-2">
-              Sold Out
-            </span>
+            <div className="relative flex items-center justify-center">
+              <X size={52} strokeWidth={0.75} className="text-[#0000ff] opacity-50" />
+              <span className="absolute text-[#0000ff] text-xs tracking-widest uppercase">Sold Out</span>
+            </div>
           </div>
         )}
       </div>
 
-      <div className="mb-8 space-y-1.5">
-        <p className="text-[#0000ff] text-sm opacity-70">
-          80/20 beef patty combined with mexican spiced chorizo, topped with housemade pickled red onions,
-          a crema lime mayo spread, fresh mozzarella, and creamy avocado slices if you like.
-        </p>
-      </div>
+      {item?.description && (
+        <p className="text-[#0000ff] text-sm opacity-70">{item.description}</p>
+      )}
 
-      <div className="border-t border-[rgba(0,0,255,0.1)] mb-8" />
+      {/* Pushes price/addons/button to the bottom regardless of description length */}
+      <div className="flex-1" />
+
+      <div className="border-t border-[rgba(0,0,255,0.1)] mt-6 mb-6" />
 
       <div className="flex items-baseline justify-between mb-6">
         <span className="num text-[#0000ff] text-sm">
@@ -98,7 +105,7 @@ export default function BurgerDrop({ initial, addons }: Props) {
       </div>
 
       {addons.length > 0 && (
-        <div className="mb-8 space-y-3">
+        <div className="mb-6 space-y-3">
           {addons.map((addon) => {
             const selected = selectedAddons.some(a => a.id === addon.id);
             return (

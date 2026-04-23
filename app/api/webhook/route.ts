@@ -22,22 +22,36 @@ export async function POST(req: NextRequest) {
   if (event.type === "checkout.session.completed") {
     const session       = event.data.object as Stripe.Checkout.Session;
     const totalQuantity = parseInt(session.metadata?.totalQuantity ?? "1", 10);
-    const items         = JSON.parse(session.metadata?.items ?? "[]");
+    const items         = JSON.parse(session.metadata?.items ?? "[]") as {
+      menuItemId: string;
+      quantity: number;
+      addons: { id: string; name: string; price: number }[];
+    }[];
 
-    // Decrement inventory
-    const { data: menuItem } = await supabaseAdmin
-      .from("menu_items")
-      .select("inventory_count")
-      .single();
+    // Decrement inventory per menu item
+    const quantityPerItem: Record<string, number> = {};
+    for (const item of items) {
+      quantityPerItem[item.menuItemId] = (quantityPerItem[item.menuItemId] ?? 0) + item.quantity;
+    }
 
-    if (menuItem) {
-      await supabaseAdmin
+    const menuItemIds = Object.keys(quantityPerItem);
+    if (menuItemIds.length > 0) {
+      const { data: menuItems } = await supabaseAdmin
         .from("menu_items")
-        .update({
-          inventory_count: Math.max(0, menuItem.inventory_count - totalQuantity),
-          updated_at: new Date().toISOString(),
-        })
-        .not("id", "is", null);
+        .select("id, inventory_count")
+        .in("id", menuItemIds);
+
+      if (menuItems) {
+        for (const mi of menuItems) {
+          await supabaseAdmin
+            .from("menu_items")
+            .update({
+              inventory_count: Math.max(0, mi.inventory_count - (quantityPerItem[mi.id] ?? 0)),
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", mi.id);
+        }
+      }
     }
 
     // Record order

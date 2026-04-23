@@ -3,6 +3,8 @@ import BurgerDrop from "@/components/BurgerDrop";
 import { Mail, Phone } from "lucide-react";
 import type { MenuItem, Addon } from "@/lib/supabase";
 
+export const dynamic = "force-dynamic";
+
 const FALLBACK_BURGER: MenuItem = {
   id: "demo",
   name: "The Blue Brother",
@@ -15,32 +17,51 @@ const FALLBACK_BURGER: MenuItem = {
 };
 
 const FALLBACK_ADDONS: Addon[] = [
-  { id: "avocado-fallback", name: "Avocado", price: 300, is_available: true },
+  { id: "avocado-fallback", menu_item_id: "demo", name: "Avocado", price: 300, is_available: true },
 ];
 
 async function getData() {
   try {
-    const [burgerRes, addonsRes] = await Promise.all([
-      supabaseAdmin.from("menu_items").select("*").single(),
-      supabaseAdmin.from("addons").select("*").eq("is_available", true),
-    ]);
-    return {
-      burger: burgerRes.data ?? FALLBACK_BURGER,
-      addons: addonsRes.data && addonsRes.data.length > 0 ? addonsRes.data : FALLBACK_ADDONS,
-    };
+    // Try with addons join; fall back to plain select if the FK migration hasn't been run yet
+    let result = await supabaseAdmin
+      .from("menu_items")
+      .select("*, addons(*)")
+      .order("created_at", { ascending: true });
+
+    if (result.error) {
+      result = await supabaseAdmin
+        .from("menu_items")
+        .select("*")
+        .order("created_at", { ascending: true });
+    }
+
+    const data = result.data;
+    if (!data || data.length === 0) {
+      return [{ ...FALLBACK_BURGER, addons: FALLBACK_ADDONS }];
+    }
+
+    return data.map((item) => ({
+      ...item,
+      addons: ((Array.isArray(item.addons) ? item.addons : []) as Addon[]).filter(a => a.is_available),
+    })) as (MenuItem & { addons: Addon[] })[];
   } catch {
-    return { burger: FALLBACK_BURGER, addons: FALLBACK_ADDONS };
+    return [{ ...FALLBACK_BURGER, addons: FALLBACK_ADDONS }];
   }
 }
 
 export default async function HomePage() {
-  const { burger, addons } = await getData();
+  const burgers = await getData();
 
   return (
-    <main className="max-w-2xl mx-auto px-8">
+    <main className="px-8">
 
-      <BurgerDrop initial={burger} addons={addons} />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-12 gap-y-0 items-stretch pt-32">
+        {burgers.map((burger, i) => (
+          <BurgerDrop key={burger.id} initial={burger} addons={burger.addons ?? []} isFirst={i === 0} />
+        ))}
+      </div>
 
+      <div className="max-w-2xl mx-auto">
       <div className="border-t border-[rgba(0,0,255,0.08)]" />
 
       <section id="about" className="py-20">
@@ -74,6 +95,7 @@ export default async function HomePage() {
           © {new Date().getFullYear()} Blue Brother Burger. · Clearwater, Florida
         </p>
       </footer>
+      </div>
 
     </main>
   );

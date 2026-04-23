@@ -20,6 +20,7 @@ export default function CartDrawer() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           items: items.map(i => ({
+            menuItemId: i.menuItemId,
             quantity: i.quantity,
             addons: i.addons.map(a => ({ id: a.id })),
           })),

@@ -49,3 +49,6 @@ AGENTS.md
 
 # app manual (setup docs — not for public repo)
 APP_MANUAL.md
+
+# database — schema and migrations reveal internal DB structure
+supabase/

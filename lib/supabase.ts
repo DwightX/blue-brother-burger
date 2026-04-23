@@ -9,6 +9,14 @@ export const supabaseAdmin = createClient(url, svc, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
+export type Addon = {
+  id: string;
+  menu_item_id: string;
+  name: string;
+  price: number;
+  is_available: boolean;
+};
+
 export type MenuItem = {
   id: string;
   name: string;
@@ -17,13 +25,7 @@ export type MenuItem = {
   inventory_count: number;
   is_available: boolean;
   image_url: string | null;
-};
-
-export type Addon = {
-  id: string;
-  name: string;
-  price: number;
-  is_available: boolean;
+  addons?: Addon[]; // populated via join when fetched with select("*, addons(*)")
 };
 
 export type Order = {

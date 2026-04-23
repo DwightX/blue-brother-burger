@@ -7,13 +7,27 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data, error } = await supabaseAdmin
+  // Try with addons join; fall back to plain select if the FK migration hasn't been run yet
+  let result = await supabaseAdmin
     .from("menu_items")
-    .select("*")
+    .select("*, addons(*)")
     .order("created_at", { ascending: true });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ products: data ?? [] });
+  if (result.error) {
+    result = await supabaseAdmin
+      .from("menu_items")
+      .select("*")
+      .order("created_at", { ascending: true });
+  }
+
+  if (result.error) return NextResponse.json({ error: result.error.message }, { status: 500 });
+
+  const products = (result.data ?? []).map((p: Record<string, unknown>) => ({
+    ...p,
+    addons: Array.isArray(p.addons) ? p.addons : [],
+  }));
+
+  return NextResponse.json({ products });
 }
 
 export async function POST(req: NextRequest) {

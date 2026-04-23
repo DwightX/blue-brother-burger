@@ -5,7 +5,9 @@ import {
   LogOut, RefreshCw, ChevronUp, ChevronDown, Loader2,
   CheckCheck, Download, Eye, EyeOff, Plus, Pencil, Trash2, X, Check,
 } from "lucide-react";
-import type { Order, MenuItem } from "@/lib/supabase";
+import type { Order, MenuItem, Addon } from "@/lib/supabase";
+
+type ProductWithAddons = MenuItem & { addons: Addon[] };
 
 // ── Shared input style ─────────────────────────────────────────────────────
 const INPUT = "w-full border border-[rgba(0,0,255,0.2)] focus:border-[#0000ff] text-[#0000ff] placeholder-[rgba(0,0,255,0.3)] px-3 py-2 text-sm outline-none transition-colors bg-white";
@@ -213,16 +215,25 @@ function ProductForm({
 
 // ── Products tab ───────────────────────────────────────────────────────────
 
+const emptyAddonDraft = () => ({ name: "", price: "0.00" });
+
 function ProductsTab() {
-  const [products,   setProducts]   = useState<MenuItem[]>([]);
-  const [loading,    setLoading]    = useState(true);
-  const [editingId,  setEditingId]  = useState<string | null>(null);
-  const [editDraft,  setEditDraft]  = useState<ProductDraft>(emptyDraft());
-  const [newDraft,   setNewDraft]   = useState<ProductDraft>(emptyDraft());
-  const [showNew,    setShowNew]    = useState(false);
-  const [savingId,   setSavingId]   = useState<string | null>(null);
-  const [savingNew,  setSavingNew]  = useState(false);
-  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [products,        setProducts]        = useState<ProductWithAddons[]>([]);
+  const [loading,         setLoading]         = useState(true);
+  const [editingId,       setEditingId]        = useState<string | null>(null);
+  const [editDraft,       setEditDraft]        = useState<ProductDraft>(emptyDraft());
+  const [newDraft,        setNewDraft]         = useState<ProductDraft>(emptyDraft());
+  const [showNew,         setShowNew]          = useState(false);
+  const [savingId,        setSavingId]         = useState<string | null>(null);
+  const [savingNew,       setSavingNew]        = useState(false);
+  const [confirmDel,      setConfirmDel]       = useState<string | null>(null);
+  // Addon state
+  const [addingAddonFor,  setAddingAddonFor]   = useState<string | null>(null);
+  const [newAddonDraft,   setNewAddonDraft]    = useState(emptyAddonDraft());
+  const [editingAddonId,  setEditingAddonId]   = useState<string | null>(null);
+  const [editAddonDraft,  setEditAddonDraft]   = useState(emptyAddonDraft());
+  const [savingAddonId,   setSavingAddonId]    = useState<string | null>(null);
+  const [confirmDelAddon, setConfirmDelAddon]  = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -236,7 +247,7 @@ function ProductsTab() {
 
   useEffect(() => { load(); }, [load]);
 
-  function startEdit(item: MenuItem) {
+  function startEdit(item: ProductWithAddons) {
     setEditingId(item.id);
     setEditDraft(itemToDraft(item));
     setShowNew(false);
@@ -252,7 +263,9 @@ function ProductsTab() {
     });
     if (res.ok) {
       const d = await res.json();
-      setProducts((prev) => prev.map((p) => (p.id === editingId ? d.product : p)));
+      setProducts((prev) => prev.map((p) =>
+        p.id === editingId ? { ...d.product, addons: p.addons } : p
+      ));
       setEditingId(null);
     }
     setSavingId(null);
@@ -267,7 +280,7 @@ function ProductsTab() {
     });
     if (res.ok) {
       const d = await res.json();
-      setProducts((prev) => [...prev, d.product]);
+      setProducts((prev) => [...prev, { ...d.product, addons: [] }]);
       setShowNew(false);
       setNewDraft(emptyDraft());
     }
@@ -278,6 +291,81 @@ function ProductsTab() {
     const res = await fetch(`/api/admin/products/${id}`, { method: "DELETE" });
     if (res.ok) setProducts((prev) => prev.filter((p) => p.id !== id));
     setConfirmDel(null);
+  }
+
+  // ── Addon helpers ──────────────────────────────────────────────────────────
+
+  async function createAddon(menuItemId: string) {
+    setSavingAddonId(`new-${menuItemId}`);
+    const res = await fetch("/api/admin/addons", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        menu_item_id: menuItemId,
+        name:         newAddonDraft.name.trim(),
+        price:        Math.round(parseFloat(newAddonDraft.price || "0") * 100),
+        is_available: true,
+      }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      setProducts(prev => prev.map(p =>
+        p.id === menuItemId ? { ...p, addons: [...p.addons, d.addon] } : p
+      ));
+      setAddingAddonFor(null);
+      setNewAddonDraft(emptyAddonDraft());
+    }
+    setSavingAddonId(null);
+  }
+
+  async function saveAddonEdit(addonId: string, menuItemId: string) {
+    setSavingAddonId(addonId);
+    const res = await fetch(`/api/admin/addons/${addonId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name:  editAddonDraft.name.trim(),
+        price: Math.round(parseFloat(editAddonDraft.price || "0") * 100),
+      }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      setProducts(prev => prev.map(p =>
+        p.id === menuItemId
+          ? { ...p, addons: p.addons.map(a => a.id === addonId ? d.addon : a) }
+          : p
+      ));
+      setEditingAddonId(null);
+    }
+    setSavingAddonId(null);
+  }
+
+  async function toggleAddon(addon: Addon, menuItemId: string) {
+    setSavingAddonId(addon.id);
+    const res = await fetch(`/api/admin/addons/${addon.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_available: !addon.is_available }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      setProducts(prev => prev.map(p =>
+        p.id === menuItemId
+          ? { ...p, addons: p.addons.map(a => a.id === addon.id ? d.addon : a) }
+          : p
+      ));
+    }
+    setSavingAddonId(null);
+  }
+
+  async function deleteAddon(addonId: string, menuItemId: string) {
+    const res = await fetch(`/api/admin/addons/${addonId}`, { method: "DELETE" });
+    if (res.ok) {
+      setProducts(prev => prev.map(p =>
+        p.id === menuItemId ? { ...p, addons: p.addons.filter(a => a.id !== addonId) } : p
+      ));
+    }
+    setConfirmDelAddon(null);
   }
 
   if (loading) {
@@ -315,25 +403,27 @@ function ProductsTab() {
       ) : (
         <div className="space-y-3">
           {products.map((item) => (
-            <div key={item.id}>
+            <div key={item.id} className="border border-[rgba(0,0,255,0.1)]">
               {editingId === item.id ? (
-                <ProductForm
-                  draft={editDraft}
-                  onChange={setEditDraft}
-                  onSave={saveEdit}
-                  onCancel={() => setEditingId(null)}
-                  saving={savingId === item.id}
-                  submitLabel="Save"
-                />
+                <div className="p-0">
+                  <ProductForm
+                    draft={editDraft}
+                    onChange={setEditDraft}
+                    onSave={saveEdit}
+                    onCancel={() => setEditingId(null)}
+                    saving={savingId === item.id}
+                    submitLabel="Save"
+                  />
+                </div>
               ) : (
-                <div className="border border-[rgba(0,0,255,0.1)] px-5 py-4 flex items-start justify-between gap-4">
+                <div className="px-5 py-4 flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-3 flex-wrap">
                       <span className="text-[#0000ff] text-sm">{item.name}</span>
-                      <span className="text-[#0000ff] opacity-40 text-xs">
+                      <span className="text-[#0000ff] opacity-40 text-xs num">
                         ${(item.price / 100).toFixed(2)}
                       </span>
-                      <span className="text-[#0000ff] opacity-40 text-xs">
+                      <span className="text-[#0000ff] opacity-40 text-xs num">
                         {item.inventory_count} in stock
                       </span>
                       <span className={`text-[10px] uppercase tracking-widest ${item.is_available ? "text-[#0000ff]" : "text-[#0000ff] opacity-30"}`}>
@@ -358,33 +448,158 @@ function ProductsTab() {
                     {confirmDel === item.id ? (
                       <div className="flex items-center gap-2">
                         <span className="text-[#0000ff] opacity-50 text-xs">Delete?</span>
-                        <button
-                          onClick={() => deleteProduct(item.id)}
-                          className="text-[#0000ff] opacity-60 hover:opacity-100 transition-opacity"
-                          title="Confirm delete"
-                        >
+                        <button onClick={() => deleteProduct(item.id)} className="text-[#0000ff] opacity-60 hover:opacity-100 transition-opacity">
                           <Check size={13} strokeWidth={1.5} />
                         </button>
-                        <button
-                          onClick={() => setConfirmDel(null)}
-                          className="text-[#0000ff] opacity-30 hover:opacity-100 transition-opacity"
-                          title="Cancel"
-                        >
+                        <button onClick={() => setConfirmDel(null)} className="text-[#0000ff] opacity-30 hover:opacity-100 transition-opacity">
                           <X size={13} strokeWidth={1.5} />
                         </button>
                       </div>
                     ) : (
-                      <button
-                        onClick={() => setConfirmDel(item.id)}
-                        className="text-[#0000ff] opacity-20 hover:opacity-70 transition-opacity"
-                        title="Delete"
-                      >
+                      <button onClick={() => setConfirmDel(item.id)} className="text-[#0000ff] opacity-20 hover:opacity-70 transition-opacity">
                         <Trash2 size={13} strokeWidth={1.5} />
                       </button>
                     )}
                   </div>
                 </div>
               )}
+
+              {/* ── Addon section ─────────────────────────────────────────── */}
+              <div className="border-t border-[rgba(0,0,255,0.06)] px-5 py-3 space-y-2">
+                <p className="text-[#0000ff] opacity-30 text-[10px] uppercase tracking-widest mb-2">Options</p>
+
+                {item.addons.length === 0 && addingAddonFor !== item.id && (
+                  <p className="text-[#0000ff] opacity-20 text-xs">No options yet.</p>
+                )}
+
+                {item.addons.map((addon) => (
+                  <div key={addon.id} className="flex items-center gap-3 min-h-[28px]">
+                    {editingAddonId === addon.id ? (
+                      <>
+                        <input
+                          value={editAddonDraft.name}
+                          onChange={e => setEditAddonDraft(d => ({ ...d, name: e.target.value }))}
+                          placeholder="Name"
+                          className={INPUT + " flex-1"}
+                        />
+                        <input
+                          value={editAddonDraft.price}
+                          onChange={e => setEditAddonDraft(d => ({ ...d, price: e.target.value }))}
+                          type="number" min="0" step="0.01" placeholder="0.00"
+                          className={INPUT + " w-20"}
+                        />
+                        <button
+                          onClick={() => saveAddonEdit(addon.id, item.id)}
+                          disabled={savingAddonId === addon.id || !editAddonDraft.name.trim()}
+                          className="text-[#0000ff] opacity-50 hover:opacity-100 disabled:opacity-20 transition-opacity"
+                        >
+                          {savingAddonId === addon.id
+                            ? <Loader2 size={12} className="animate-spin" />
+                            : <Check size={13} strokeWidth={1.5} />}
+                        </button>
+                        <button onClick={() => setEditingAddonId(null)} className="text-[#0000ff] opacity-30 hover:opacity-100 transition-opacity">
+                          <X size={13} strokeWidth={1.5} />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {/* Available toggle */}
+                        <button
+                          onClick={() => toggleAddon(addon, item.id)}
+                          disabled={savingAddonId === addon.id}
+                          className={`w-3.5 h-3.5 border flex-shrink-0 flex items-center justify-center transition-colors disabled:opacity-40 ${
+                            addon.is_available
+                              ? "border-[#0000ff] bg-[#0000ff]"
+                              : "border-[rgba(0,0,255,0.25)]"
+                          }`}
+                          title={addon.is_available ? "Disable" : "Enable"}
+                        >
+                          {addon.is_available && (
+                            <svg width="7" height="5" viewBox="0 0 8 6" fill="none">
+                              <path d="M1 3L3 5L7 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                            </svg>
+                          )}
+                        </button>
+                        <span className={`text-xs flex-1 ${addon.is_available ? "text-[#0000ff]" : "text-[#0000ff] opacity-30"}`}>
+                          {addon.name}
+                        </span>
+                        <span className="num text-[#0000ff] opacity-40 text-xs">
+                          +${(addon.price / 100).toFixed(2)}
+                        </span>
+                        <button
+                          onClick={() => {
+                            setEditingAddonId(addon.id);
+                            setEditAddonDraft({ name: addon.name, price: (addon.price / 100).toFixed(2) });
+                          }}
+                          className="text-[#0000ff] opacity-20 hover:opacity-70 transition-opacity"
+                          title="Edit option"
+                        >
+                          <Pencil size={11} strokeWidth={1.5} />
+                        </button>
+                        {confirmDelAddon === addon.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button onClick={() => deleteAddon(addon.id, item.id)} className="text-[#0000ff] opacity-60 hover:opacity-100 transition-opacity">
+                              <Check size={11} strokeWidth={1.5} />
+                            </button>
+                            <button onClick={() => setConfirmDelAddon(null)} className="text-[#0000ff] opacity-30 hover:opacity-100 transition-opacity">
+                              <X size={11} strokeWidth={1.5} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => setConfirmDelAddon(addon.id)}
+                            className="text-[#0000ff] opacity-20 hover:opacity-60 transition-opacity"
+                            title="Delete option"
+                          >
+                            <Trash2 size={11} strokeWidth={1.5} />
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ))}
+
+                {/* New addon form */}
+                {addingAddonFor === item.id ? (
+                  <div className="flex items-center gap-3 pt-1">
+                    <input
+                      value={newAddonDraft.name}
+                      onChange={e => setNewAddonDraft(d => ({ ...d, name: e.target.value }))}
+                      placeholder="Option name"
+                      autoFocus
+                      className={INPUT + " flex-1"}
+                    />
+                    <input
+                      value={newAddonDraft.price}
+                      onChange={e => setNewAddonDraft(d => ({ ...d, price: e.target.value }))}
+                      type="number" min="0" step="0.01" placeholder="0.00"
+                      className={INPUT + " w-20"}
+                    />
+                    <button
+                      onClick={() => createAddon(item.id)}
+                      disabled={savingAddonId === `new-${item.id}` || !newAddonDraft.name.trim()}
+                      className="text-[#0000ff] opacity-50 hover:opacity-100 disabled:opacity-20 transition-opacity"
+                    >
+                      {savingAddonId === `new-${item.id}`
+                        ? <Loader2 size={12} className="animate-spin" />
+                        : <Check size={13} strokeWidth={1.5} />}
+                    </button>
+                    <button
+                      onClick={() => { setAddingAddonFor(null); setNewAddonDraft(emptyAddonDraft()); }}
+                      className="text-[#0000ff] opacity-30 hover:opacity-100 transition-opacity"
+                    >
+                      <X size={13} strokeWidth={1.5} />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => { setAddingAddonFor(item.id); setNewAddonDraft(emptyAddonDraft()); setEditingAddonId(null); }}
+                    className="flex items-center gap-1 text-[#0000ff] opacity-30 hover:opacity-80 text-xs transition-opacity pt-1"
+                  >
+                    <Plus size={11} strokeWidth={1.5} /> Add option
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>
